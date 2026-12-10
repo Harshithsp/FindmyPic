@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FindmyPic Gallery</title>
+<style>
+body{font-family:Arial,sans-serif;background:#f3f4f6;margin:0;padding:24px}header{text-align:center;margin-bottom:24px}button,a.download{background:#2563eb;color:white;border:0;border-radius:8px;padding:14px 22px;cursor:pointer;text-decoration:none;text-align:center}button:disabled{opacity:.5}#gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:20px}.photo{background:white;padding:12px;border-radius:12px;display:grid;gap:12px}.photo img{width:100%;height:240px;object-fit:contain}.download{background:#111!important}
+</style>
+</head>
+<body>
+<header><h1>FindmyPic</h1><p id="status" role="status">Loading photographs...</p><button id="all" disabled>Download All Photos</button></header>
+<main id="gallery"></main>
+<script>
+const statusEl = document.getElementById('status');
+const gallery = document.getElementById('gallery');
+const button = document.getElementById('all');
+let photos = [];
+async function loadGallery() {
+  try {
+    const photoId = new URLSearchParams(window.location.search).get('photo_id');
+    const endpoint = photoId ? '/event/search?photo_id=' + encodeURIComponent(photoId) : '/event/photos';
+    const response = await fetch(endpoint);
+    if (!response.ok) throw new Error('Gallery unavailable: ' + response.status);
+    const data = await response.json();
+    photos = data.photos;
+    gallery.replaceChildren();
+    statusEl.textContent = data.event + ' | ' + photos.length + ' photographs';
+    for (const photo of photos) {
+      const card = document.createElement('div');
+      card.className = 'photo';
+      const img = document.createElement('img');
+      img.src = photo.url;
+      img.alt = photo.filename;
+      img.loading = 'lazy';
+      const a = document.createElement('a');
+      a.className = 'download';
+      a.href = photo.url;
+      a.download = photo.filename;
+      a.textContent = 'Download Photo';
+      card.append(img, a);
+      gallery.append(card);
+    }
+    button.disabled = !photos.length;
+  } catch (e) { statusEl.textContent = e.message; }
+}
+button.addEventListener('click', async () => {
+  button.disabled = true;
+  button.textContent = 'Preparing ZIP...';
+  try {
+    const response = await fetch('/event/download-zip', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({filenames: photos.map(p => p.filename)})
+    });
+    if (!response.ok) throw new Error('Download failed: ' + response.status);
+    const url = URL.createObjectURL(await response.blob());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'FindmyPic_Photos.zip';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    statusEl.textContent = 'ZIP prepared: ' + photos.length + ' photographs';
+  } catch (e) { statusEl.textContent = e.message; }
+  finally { button.disabled = !photos.length; button.textContent = 'Download All Photos'; }
+});
+loadGallery();
+</script>
+</body>
+</html>
